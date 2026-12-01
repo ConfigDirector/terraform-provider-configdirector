@@ -5,7 +5,7 @@ subcategory: ""
 description: |-
   An integration connects the organization to an analytics tool or to a Slack channel. An analytics integration marks the tool's charts when an experiment's run starts, its split changes, a variation is shipped or the run is stopped. A Slack integration posts a message to one channel for each change and alert it selects. An organization can have up to 10 analytics integrations and 20 Slack integrations, several of one kind if it needs them. See https://docs.configdirector.com/integrations/analytics for what each analytics tool needs.
   Requires an API token with the integrations:manage permission. Import with the integration's ID.
-  ConfigDirector never returns a key, token, secret or Slack webhook URL once it is saved, so Terraform notices when you change one in the configuration but not when one is changed outside Terraform. If ConfigDirector disables the integration, after three days of failed deliveries or as soon as Slack refuses a message, the next apply enables it again while enabled is true.
+  ConfigDirector never returns a key, token, secret or Slack webhook URL once it is saved, so Terraform notices when you change one in the configuration but not when one is changed outside Terraform. Changing url, host or endpoint_url sends the credentials in your configuration along with the new destination, so saved credentials never reach a host they were not entered for. If ConfigDirector disables the integration, after three days of failed deliveries or as soon as Slack refuses a message, the next apply enables it again while enabled is true.
 ---
 
 # configdirector_integration (Resource)
@@ -14,7 +14,7 @@ An integration connects the organization to an analytics tool or to a Slack chan
 
 Requires an API token with the integrations:manage permission. Import with the integration's ID.
 
-ConfigDirector never returns a key, token, secret or Slack webhook URL once it is saved, so Terraform notices when you change one in the configuration but not when one is changed outside Terraform. If ConfigDirector disables the integration, after three days of failed deliveries or as soon as Slack refuses a message, the next apply enables it again while enabled is true.
+ConfigDirector never returns a key, token, secret or Slack webhook URL once it is saved, so Terraform notices when you change one in the configuration but not when one is changed outside Terraform. Changing url, host or endpoint_url sends the credentials in your configuration along with the new destination, so saved credentials never reach a host they were not entered for. If ConfigDirector disables the integration, after three days of failed deliveries or as soon as Slack refuses a message, the next apply enables it again while enabled is true.
 
 ## Example Usage
 
@@ -175,7 +175,7 @@ Left out, `event_types`, `alert_kinds`, `minimum_priority` and `settings.post_re
 
 ## Keys, tokens, secrets and Slack webhook URLs
 
-ConfigDirector stores each key, token, secret and Slack webhook URL encrypted and never shows it again. Terraform keeps the value from your configuration in the state, marked sensitive so that no plan shows it. Changing one in the configuration saves all of the integration's credentials on the next apply, and changing any other setting leaves them as they are. Replacing one in the dashboard goes unnoticed by Terraform.
+ConfigDirector stores each key, token, secret and Slack webhook URL encrypted and never shows it again. Terraform keeps the value from your configuration in the state, marked sensitive so that no plan shows it. Changing one in the configuration saves all of the integration's credentials on the next apply. Changing `url`, `host` or `endpoint_url` saves them too, so saved credentials never reach a host they were not entered for. Changing any other setting leaves them as they are. Replacing one in the dashboard goes unnoticed by Terraform.
 
 Importing an integration reads everything except these values, so the first plan after an import shows them changing and the first apply saves the ones in your configuration.
 

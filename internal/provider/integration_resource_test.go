@@ -947,6 +947,52 @@ func TestIntegrationResource_updateOfOneCredentialSendsTheWholePair(t *testing.T
 	})
 }
 
+func TestIntegrationResource_updateOfTheGrafanaUrlSendsTheToken(t *testing.T) {
+	protocol, api := newIntegrationStubProtocol(t)
+	created := protocol.apply(t, protocol.absent(t), protocol.kindConfig(t, "grafana", grafanaSettings, nil))
+
+	protocol.apply(t, created, protocol.kindConfig(t, "grafana", withSetting(grafanaSettings, "url", "https://grafana.staging.example.com"), nil))
+
+	requireSameBody(t, api.lastSettingsSent(t, http.MethodPut), map[string]any{
+		"url": "https://grafana.staging.example.com", "serviceAccountToken": "grafana-service-account-token",
+	})
+}
+
+func TestIntegrationResource_updateOfThePostHogHostSendsThePersonalAPIKey(t *testing.T) {
+	protocol, api := newIntegrationStubProtocol(t)
+	created := protocol.apply(t, protocol.absent(t), protocol.kindConfig(t, "posthog", posthogSettings, nil))
+
+	protocol.apply(t, created, protocol.kindConfig(t, "posthog", withSetting(posthogSettings, "host", "https://posthog.example.com"), nil))
+
+	requireSameBody(t, api.lastSettingsSent(t, http.MethodPut), map[string]any{
+		"host": "https://posthog.example.com", "projectId": "42", "personalApiKey": "posthog-personal-api-key",
+	})
+}
+
+func TestIntegrationResource_updateOfTheEndpointUrlSendsTheCredentials(t *testing.T) {
+	protocol, api := newIntegrationStubProtocol(t)
+	created := protocol.apply(t, protocol.absent(t), protocol.amplitudeConfig(t, nil))
+
+	protocol.apply(t, created, protocol.kindConfig(t, "amplitude", withSetting(amplitudeSettings, "endpoint_url", "https://annotations.example.com/amplitude"), nil))
+
+	requireSameBody(t, api.lastSettingsSent(t, http.MethodPut), map[string]any{
+		"dataCenter": "us", "endpointUrl": "https://annotations.example.com/amplitude",
+		"apiKey": "amplitude-api-key", "secretKey": "amplitude-secret-key",
+	})
+}
+
+func TestIntegrationResource_updateWithoutTheEndpointUrlSendsTheCredentials(t *testing.T) {
+	protocol, api := newIntegrationStubProtocol(t)
+	settings := withSetting(amplitudeSettings, "endpoint_url", "https://annotations.example.com/amplitude")
+	created := protocol.apply(t, protocol.absent(t), protocol.kindConfig(t, "amplitude", settings, nil))
+
+	protocol.apply(t, created, protocol.amplitudeConfig(t, nil))
+
+	requireSameBody(t, api.lastSettingsSent(t, http.MethodPut), map[string]any{
+		"dataCenter": "us", "apiKey": "amplitude-api-key", "secretKey": "amplitude-secret-key",
+	})
+}
+
 func TestIntegrationResource_updateRecordsTheNewFilters(t *testing.T) {
 	protocol, _ := newIntegrationStubProtocol(t)
 	created := protocol.apply(t, protocol.absent(t), protocol.amplitudeConfig(t, nil))
@@ -1393,6 +1439,15 @@ func (acceptance integrationAcceptance) namedAmplitudeConfig(t *testing.T, setti
 	})
 }
 
+func (acceptance integrationAcceptance) namedDisabledGrafanaConfig(t *testing.T, settings map[string]string) *tfprotov6.DynamicValue {
+	t.Helper()
+
+	return acceptance.kindConfig(t, "grafana", settings, map[string]tftypes.Value{
+		"name":    tftypes.NewValue(tftypes.String, acceptance.name),
+		"enabled": tftypes.NewValue(tftypes.Bool, false),
+	})
+}
+
 func (acceptance integrationAcceptance) namedSlackConfig(t *testing.T, settings, selection map[string]tftypes.Value) *tfprotov6.DynamicValue {
 	t.Helper()
 
@@ -1507,6 +1562,21 @@ func TestAccIntegrationResource_changedSecretKeyReplacesTheCredentials(t *testin
 		t.Fatalf("expected the credentials to be saved again, the API still has %s", saved.CredentialsSavedAt)
 	}
 	requireSavedSetting(t, saved, "dataCenter", "us")
+}
+
+func TestAccIntegrationResource_grafanaUrlChangeSavesTheTokenAgain(t *testing.T) {
+	acceptance := newIntegrationAcceptance(t)
+	settings := withSetting(grafanaSettings, "url", "https://example.com")
+	created := acceptance.create(t, acceptance.namedDisabledGrafanaConfig(t, settings))
+	savedBefore := acceptance.saved(t, created)
+
+	updated := acceptance.apply(t, created, acceptance.namedDisabledGrafanaConfig(t, withSetting(settings, "url", "https://example.org")))
+
+	saved := acceptance.saved(t, updated)
+	requireSavedSetting(t, saved, "url", "https://example.org")
+	if saved.CredentialsSavedAt == savedBefore.CredentialsSavedAt {
+		t.Fatalf("expected the token to be saved again, the API still has it as saved at %s", saved.CredentialsSavedAt)
+	}
 }
 
 func TestAccIntegrationResource_planAfterARefreshChangesNothing(t *testing.T) {

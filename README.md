@@ -303,9 +303,10 @@ resource "configdirector_integration" "amplitude" {
 A setting the kind needs that is missing fails the plan, and so does a setting another kind uses. ConfigDirector never
 returns a key, token or secret, so they are sensitive and Terraform keeps the values from your configuration: changing
 one saves all of the integration's credentials on the next apply, and replacing one in the dashboard goes unnoticed.
-Changing any other setting leaves them as saved. Changing `kind` replaces the integration, which deletes its delivery
-log. Import uses the integration's ID; an import reads everything except the keys, tokens and secrets, so the first
-apply after it saves the ones in your configuration. The API token
+Changing `url`, `host` or `endpoint_url` saves them too, so saved credentials never reach a host they were not entered
+for. Changing any other setting leaves them as saved. Changing `kind` replaces the integration, which deletes its
+delivery log. Import uses the integration's ID; an import reads everything except the keys, tokens and secrets, so the
+first apply after it saves the ones in your configuration. The API token
 needs `integrations:manage`, which only owners and admins can grant. See the
 [integration resource reference](docs/resources/integration.md) and
 [what each tool needs](https://docs.configdirector.com/integrations/analytics).
@@ -375,8 +376,9 @@ TF_ACC=1 go test ./internal/provider -run '^TestAccWebhookResource_' -count=1 -v
 ```
 
 Integration tests use the same public provider protocol. Their local tests run against an HTTP stub of the Admin API.
-The API tests create Amplitude and Slack integrations named `tf-acc-...` with made-up credentials and webhook URLs, and
-need a token with `integrations:manage`. The Slack integrations are disabled, so nothing is posted to Slack:
+The API tests create Amplitude, Grafana and Slack integrations named `tf-acc-...` with made-up credentials and webhook
+URLs, and need a token with `integrations:manage`. The Grafana and Slack integrations are disabled, so nothing is posted
+to them:
 
 ```sh
 TF_ACC=1 go test ./internal/provider -run '^TestAccIntegrationResource_' -count=1 -v

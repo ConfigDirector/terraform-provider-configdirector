@@ -42,7 +42,7 @@ Left out, `event_types`, `alert_kinds`, `minimum_priority` and `settings.post_re
 
 ## Keys, tokens, secrets and Slack webhook URLs
 
-ConfigDirector stores each key, token, secret and Slack webhook URL encrypted and never shows it again. Terraform keeps the value from your configuration in the state, marked sensitive so that no plan shows it. Changing one in the configuration saves all of the integration's credentials on the next apply, and changing any other setting leaves them as they are. Replacing one in the dashboard goes unnoticed by Terraform.
+ConfigDirector stores each key, token, secret and Slack webhook URL encrypted and never shows it again. Terraform keeps the value from your configuration in the state, marked sensitive so that no plan shows it. Changing one in the configuration saves all of the integration's credentials on the next apply. Changing `url`, `host` or `endpoint_url` saves them too, so saved credentials never reach a host they were not entered for. Changing any other setting leaves them as they are. Replacing one in the dashboard goes unnoticed by Terraform.
 
 Importing an integration reads everything except these values, so the first plan after an import shows them changing and the first apply saves the ones in your configuration.
 

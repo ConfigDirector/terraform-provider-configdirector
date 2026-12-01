@@ -32,12 +32,13 @@ var (
 )
 
 type integrationSetting struct {
-	apiField                    string
-	sentenceWhenMissing         string
-	description                 string
-	secret                      bool
-	savedWithoutTrailingSlashes bool
-	isSwitch                    bool
+	apiField                      string
+	sentenceWhenMissing           string
+	description                   string
+	secret                        bool
+	customerControlledDestination bool
+	savedWithoutTrailingSlashes   bool
+	isSwitch                      bool
 }
 
 var integrationSettingDefinitions = map[string]integrationSetting{
@@ -57,16 +58,18 @@ var integrationSettingDefinitions = map[string]integrationSetting{
 		description:         "Datadog: your site, one of datadoghq.com, us3.datadoghq.com, us5.datadoghq.com, datadoghq.eu or ap1.datadoghq.com.",
 	},
 	"url": {
-		apiField:                    "url",
-		sentenceWhenMissing:         "The Grafana URL is required",
-		description:                 "Grafana: the base URL of your instance. It must start with https:// and its host must resolve to a public address.",
-		savedWithoutTrailingSlashes: true,
+		apiField:                      "url",
+		sentenceWhenMissing:           "The Grafana URL is required",
+		description:                   "Grafana: the base URL of your instance. It must start with https:// and its host must resolve to a public address.",
+		customerControlledDestination: true,
+		savedWithoutTrailingSlashes:   true,
 	},
 	"host": {
-		apiField:                    "host",
-		sentenceWhenMissing:         "The PostHog host must be us, eu or the https:// URL of a self-hosted instance",
-		description:                 "PostHog: us, eu or the https:// URL of a self-hosted instance, whose host must resolve to a public address.",
-		savedWithoutTrailingSlashes: true,
+		apiField:                      "host",
+		sentenceWhenMissing:           "The PostHog host must be us, eu or the https:// URL of a self-hosted instance",
+		description:                   "PostHog: us, eu or the https:// URL of a self-hosted instance, whose host must resolve to a public address.",
+		customerControlledDestination: true,
+		savedWithoutTrailingSlashes:   true,
 	},
 	"project_id": {
 		apiField:            "projectId",
@@ -110,8 +113,9 @@ var integrationSettingDefinitions = map[string]integrationSetting{
 		secret:              true,
 	},
 	"endpoint_url": {
-		apiField:    "endpointUrl",
-		description: "Amplitude, Mixpanel, Datadog, Grafana and PostHog: a URL to post to instead of the one ConfigDirector composes from the other settings. It must start with https:// and its host must resolve to a public address.",
+		apiField:                      "endpointUrl",
+		description:                   "Amplitude, Mixpanel, Datadog, Grafana and PostHog: a URL to post to instead of the one ConfigDirector composes from the other settings. It must start with https:// and its host must resolve to a public address.",
+		customerControlledDestination: true,
 	},
 	"webhook_url": {
 		apiField:            "webhookUrl",
@@ -324,6 +328,7 @@ func (r *integrationResource) Schema(ctx context.Context, req resource.SchemaReq
 			"See https://docs.configdirector.com/integrations/analytics for what each analytics tool needs.\n\n" +
 			"Requires an API token with the integrations:manage permission. Import with the integration's ID.\n\n" +
 			"ConfigDirector never returns a key, token, secret or Slack webhook URL once it is saved, so Terraform notices when you change one in the configuration but not when one is changed outside Terraform. " +
+			"Changing url, host or endpoint_url sends the credentials in your configuration along with the new destination, so saved credentials never reach a host they were not entered for. " +
 			"If ConfigDirector disables the integration, after three days of failed deliveries or as soon as Slack refuses a message, the next apply enables it again while enabled is true.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
@@ -517,9 +522,9 @@ func setOfSavedStrings(ctx context.Context, values *[]string, diagnostics *diag.
 	return setOfStrings(ctx, *values, diagnostics)
 }
 
-func integrationCredentialsChanged(ctx context.Context, planned, saved types.Object) bool {
+func integrationUpdateSendsCredentials(ctx context.Context, planned, saved types.Object) bool {
 	for name, setting := range integrationSettingDefinitions {
-		if setting.secret && !integrationSettingValue(ctx, planned, name).Equal(integrationSettingValue(ctx, saved, name)) {
+		if (setting.secret || setting.customerControlledDestination) && !integrationSettingValue(ctx, planned, name).Equal(integrationSettingValue(ctx, saved, name)) {
 			return true
 		}
 	}
@@ -639,7 +644,7 @@ func (r *integrationResource) Update(ctx context.Context, req resource.UpdateReq
 		return
 	}
 
-	sendsCredentials := integrationCredentialsChanged(ctx, plan.Settings, state.Settings)
+	sendsCredentials := integrationUpdateSendsCredentials(ctx, plan.Settings, state.Settings)
 	request, diagnostics := integrationRequestFrom(ctx, plan, sendsCredentials)
 	resp.Diagnostics.Append(diagnostics...)
 	if resp.Diagnostics.HasError() {
