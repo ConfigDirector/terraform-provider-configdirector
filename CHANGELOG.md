@@ -4,6 +4,8 @@ All notable changes to the ConfigDirector Terraform provider are documented here
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-01
+
 ### Changed
 
 - An apply that changes `url`, `host` or `endpoint_url` on `configdirector_integration` sends the integration's credentials from your configuration along with the new destination, as it already did when a credential changed. ConfigDirector will soon refuse an update that moves an analytics integration to another Grafana URL, self-hosted PostHog host or endpoint URL without its credentials, so that saved credentials never reach a host they were not entered for; from this version on, such an apply keeps working. Changing `data_center`, `data_residency` or `site` still leaves the saved credentials as they are.
