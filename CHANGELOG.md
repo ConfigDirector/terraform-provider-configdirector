@@ -4,6 +4,14 @@ All notable changes to the ConfigDirector Terraform provider are documented here
 
 ## [Unreleased]
 
+### Added
+
+- `configdirector_config_targeting_rules` takes `prerequisites` and `prerequisites_not_met_value`, so a config can depend on what other configs of its project serve in the same environment. Each prerequisite has a `config_id`, an `operator` of `is one of` or `is NOT one of`, and `target_values`, such as `{ config_id = configdirector_config.new_checkout.id, operator = "is one of", target_values = [true] }`. A context that does not meet every prerequisite is served `prerequisites_not_met_value`, and no rule runs for it. The two go together: ConfigDirector refuses one without the other. Prerequisites added, changed or removed outside Terraform show in the next plan, unlike `rules`, and an import reads them. A prerequisite that ConfigDirector refuses, such as one that makes two configs depend on each other, fails the apply with its reason. Destroying the resource removes the environment's prerequisites along with its rules, and destroying a config that is still a prerequisite of others fails and lists them. To delete such a config and keep the configs that depend on it, remove the prerequisites in one apply and the config in the next.
+
+### Changed
+
+- The plan for `configdirector_config_targeting_rules` shows prerequisites that were set outside Terraform and that your configuration leaves out as about to be removed. To keep them, add them to your configuration before you apply. Versions 0.13.0 and earlier do not know about prerequisites: when they apply a change to a config's targeting rules, they remove the prerequisites and the not-met value of that environment, and the plan does not show it. Upgrade before you use prerequisites.
+
 ## [0.13.0] - 2026-12-01
 
 ### Changed

@@ -165,3 +165,7 @@ func testAccBaseURL() string {
 	}
 	return defaultBaseUrl
 }
+
+func testAccClient() *client.Client {
+	return client.New(testAccBaseURL(), os.Getenv("CONFIGDIRECTOR_TOKEN"))
+}

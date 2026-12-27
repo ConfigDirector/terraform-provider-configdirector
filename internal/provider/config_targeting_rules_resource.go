@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
@@ -42,12 +43,14 @@ type ConfigTargetingRulesResource struct {
 // convert.go), letting the user write whichever shape matches and letting
 // the API validate it.
 type ConfigTargetingRulesModel struct {
-	ProjectId       types.String  `tfsdk:"project_id"`
-	ConfigKey       types.String  `tfsdk:"config_key"`
-	EnvironmentId   types.String  `tfsdk:"environment_id"`
-	EnvironmentSlug types.String  `tfsdk:"environment_slug"`
-	DefaultValue    types.String  `tfsdk:"default_value"`
-	Rules           types.Dynamic `tfsdk:"rules"`
+	ProjectId                types.String  `tfsdk:"project_id"`
+	ConfigKey                types.String  `tfsdk:"config_key"`
+	EnvironmentId            types.String  `tfsdk:"environment_id"`
+	EnvironmentSlug          types.String  `tfsdk:"environment_slug"`
+	DefaultValue             types.String  `tfsdk:"default_value"`
+	Rules                    types.Dynamic `tfsdk:"rules"`
+	Prerequisites            types.List    `tfsdk:"prerequisites"`
+	PrerequisitesNotMetValue types.String  `tfsdk:"prerequisites_not_met_value"`
 }
 
 func (r *ConfigTargetingRulesResource) Metadata(ctx context.Context, req resource.MetadataRequest, resp *resource.MetadataResponse) {
@@ -128,6 +131,13 @@ func (r *ConfigTargetingRulesResource) Schema(ctx context.Context, req resource.
 					"id attribute of a configdirector_segment); a rule matches when all of its conditions match.",
 				Validators: []validator.Dynamic{rulesUniqueIDs},
 			},
+			"prerequisites": prerequisitesAttribute(),
+			"prerequisites_not_met_value": schema.StringAttribute{
+				Optional: true,
+				Description: "The value this config serves, in this environment, to a context that does not meet " +
+					"its prerequisites. Required with prerequisites, and refused without them. Like default_value, " +
+					"it is stored and returned as a string.",
+			},
 		},
 	}
 }
@@ -186,7 +196,7 @@ func resolveEnvironment(ctx context.Context, c *client.Client, projectID string,
 // populates m from it (except Rules, which is write-only - see the schema).
 // It returns false if no matching entry was found (the environment doesn't
 // exist, or was removed).
-func targetingRulesToModel(cfg *client.Config, environmentID string, m *ConfigTargetingRulesModel) bool {
+func targetingRulesToModel(ctx context.Context, cfg *client.Config, environmentID string, m *ConfigTargetingRulesModel) (found bool, diagnostics diag.Diagnostics) {
 	for _, t := range cfg.Targets {
 		if t.Environment.ID != environmentID {
 			continue
@@ -194,9 +204,11 @@ func targetingRulesToModel(cfg *client.Config, environmentID string, m *ConfigTa
 		m.EnvironmentId = stringValue(t.Environment.ID)
 		m.EnvironmentSlug = stringValue(t.Environment.Slug)
 		m.DefaultValue = stringPtrValue(t.DefaultValue)
-		return true
+		m.Prerequisites, diagnostics = prerequisitesListValue(ctx, t.Prerequisites, m.Prerequisites)
+		m.PrerequisitesNotMetValue = stringPtrValue(t.PrerequisitesNotMetValue)
+		return true, diagnostics
 	}
-	return false
+	return false, nil
 }
 
 func (r *ConfigTargetingRulesResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
@@ -223,10 +235,18 @@ func (r *ConfigTargetingRulesResource) Create(ctx context.Context, req resource.
 		rulesVal = []any{}
 	}
 
+	prerequisites, prerequisitesDiagnostics := prerequisitesIn(ctx, plan.Prerequisites)
+	resp.Diagnostics.Append(prerequisitesDiagnostics...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
 	err = r.client.UpdateConfigTargets(ctx, plan.ProjectId.ValueString(), plan.ConfigKey.ValueString(), client.UpdateConfigTargetsRequest{
-		EnvironmentID: environmentID,
-		DefaultValue:  defaultVal,
-		Rules:         rulesVal,
+		EnvironmentID:            environmentID,
+		DefaultValue:             defaultVal,
+		Rules:                    rulesVal,
+		Prerequisites:            prerequisites,
+		PrerequisitesNotMetValue: stringPtrFromValue(plan.PrerequisitesNotMetValue),
 	})
 	if err != nil {
 		resp.Diagnostics.AddError("Error Setting Targeting Rules", err.Error())
@@ -238,7 +258,9 @@ func (r *ConfigTargetingRulesResource) Create(ctx context.Context, req resource.
 		resp.Diagnostics.AddError("Error Reading Config", err.Error())
 		return
 	}
-	if !targetingRulesToModel(cfg, environmentID, &plan) {
+	found, targetDiagnostics := targetingRulesToModel(ctx, cfg, environmentID, &plan)
+	resp.Diagnostics.Append(targetDiagnostics...)
+	if !found {
 		resp.Diagnostics.AddError("Environment Not Found", fmt.Sprintf("Config %q has no targets entry for environment %q after writing targeting rules.", plan.ConfigKey.ValueString(), environmentID))
 		return
 	}
@@ -264,7 +286,9 @@ func (r *ConfigTargetingRulesResource) Read(ctx context.Context, req resource.Re
 		return
 	}
 
-	if !targetingRulesToModel(cfg, state.EnvironmentId.ValueString(), &state) {
+	found, targetDiagnostics := targetingRulesToModel(ctx, cfg, state.EnvironmentId.ValueString(), &state)
+	resp.Diagnostics.Append(targetDiagnostics...)
+	if !found {
 		resp.State.RemoveResource(ctx)
 		return
 	}
@@ -296,10 +320,18 @@ func (r *ConfigTargetingRulesResource) Update(ctx context.Context, req resource.
 		rulesVal = []any{}
 	}
 
+	prerequisites, prerequisitesDiagnostics := prerequisitesIn(ctx, plan.Prerequisites)
+	resp.Diagnostics.Append(prerequisitesDiagnostics...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+
 	err = r.client.UpdateConfigTargets(ctx, plan.ProjectId.ValueString(), plan.ConfigKey.ValueString(), client.UpdateConfigTargetsRequest{
-		EnvironmentID: environmentID,
-		DefaultValue:  defaultVal,
-		Rules:         rulesVal,
+		EnvironmentID:            environmentID,
+		DefaultValue:             defaultVal,
+		Rules:                    rulesVal,
+		Prerequisites:            prerequisites,
+		PrerequisitesNotMetValue: stringPtrFromValue(plan.PrerequisitesNotMetValue),
 	})
 	if err != nil {
 		resp.Diagnostics.AddError("Error Setting Targeting Rules", err.Error())
@@ -311,7 +343,9 @@ func (r *ConfigTargetingRulesResource) Update(ctx context.Context, req resource.
 		resp.Diagnostics.AddError("Error Reading Config", err.Error())
 		return
 	}
-	if !targetingRulesToModel(cfg, environmentID, &plan) {
+	found, targetDiagnostics := targetingRulesToModel(ctx, cfg, environmentID, &plan)
+	resp.Diagnostics.Append(targetDiagnostics...)
+	if !found {
 		resp.Diagnostics.AddError("Environment Not Found", fmt.Sprintf("Config %q has no targets entry for environment %q after writing targeting rules.", plan.ConfigKey.ValueString(), environmentID))
 		return
 	}
@@ -319,10 +353,11 @@ func (r *ConfigTargetingRulesResource) Update(ctx context.Context, req resource.
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
-// Delete clears this environment's rules rather than truly deleting
-// anything: there's no delete endpoint, and PUT is a full replace, so
-// writing an empty rules array is the closest equivalent to "this resource
-// no longer manages anything here." default_value is sent back unchanged
+// Delete clears this environment's rules, prerequisites and not-met value
+// rather than truly deleting anything: there's no delete endpoint, and PUT is
+// a full replace, so writing an empty rules array and leaving the
+// prerequisites out is the closest equivalent to "this resource no longer
+// manages anything here." default_value is sent back unchanged
 // (not cleared): despite the OpenAPI schema allowing null, the API actually
 // rejects a PUT with defaultValue: null ("Default value is required"), so
 // there's no way to clear it - only to replace it with a real value, which

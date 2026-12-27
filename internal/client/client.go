@@ -326,10 +326,18 @@ type ConfigTargetEnvironment struct {
 // Terraform's dynamic type (see dynamicFromJSON/jsonFromDynamic in the
 // provider package).
 type ConfigTarget struct {
-	ID           string                  `json:"id"`
-	DefaultValue *string                 `json:"defaultValue"`
-	Rules        any                     `json:"rules"`
-	Environment  ConfigTargetEnvironment `json:"environment"`
+	ID                       string                  `json:"id"`
+	DefaultValue             *string                 `json:"defaultValue"`
+	Rules                    any                     `json:"rules"`
+	Environment              ConfigTargetEnvironment `json:"environment"`
+	Prerequisites            []Prerequisite          `json:"prerequisites"`
+	PrerequisitesNotMetValue *string                 `json:"prerequisitesNotMetValue"`
+}
+
+type Prerequisite struct {
+	ConfigID     string   `json:"configId"`
+	Operator     string   `json:"operator"`
+	TargetValues []string `json:"targetValues"`
 }
 
 // Config is the API representation of a config. defaultValue is intentionally
@@ -488,15 +496,19 @@ func (c *Client) DeleteConfig(ctx context.Context, projectID, key string) error 
 }
 
 type updateConfigTargetsRequest struct {
-	EnvironmentID string `json:"environmentId"`
-	DefaultValue  any    `json:"defaultValue"`
-	Rules         any    `json:"rules"`
+	EnvironmentID            string         `json:"environmentId"`
+	DefaultValue             any            `json:"defaultValue"`
+	Rules                    any            `json:"rules"`
+	Prerequisites            []Prerequisite `json:"prerequisites,omitempty"`
+	PrerequisitesNotMetValue *string        `json:"prerequisitesNotMetValue,omitempty"`
 }
 
 type UpdateConfigTargetsRequest struct {
-	EnvironmentID string
-	DefaultValue  any
-	Rules         any
+	EnvironmentID            string
+	DefaultValue             any
+	Rules                    any
+	Prerequisites            []Prerequisite
+	PrerequisitesNotMetValue *string
 }
 
 // UpdateConfigTargets PUTs a config's targeting rules for one environment.
@@ -506,9 +518,11 @@ type UpdateConfigTargetsRequest struct {
 func (c *Client) UpdateConfigTargets(ctx context.Context, projectID, configKey string, req UpdateConfigTargetsRequest) error {
 	path := fmt.Sprintf("/v1/projects/%s/configs/%s/targets", pathEscape(projectID), pathEscape(configKey))
 	body := updateConfigTargetsRequest{
-		EnvironmentID: req.EnvironmentID,
-		DefaultValue:  req.DefaultValue,
-		Rules:         req.Rules,
+		EnvironmentID:            req.EnvironmentID,
+		DefaultValue:             req.DefaultValue,
+		Rules:                    req.Rules,
+		Prerequisites:            req.Prerequisites,
+		PrerequisitesNotMetValue: req.PrerequisitesNotMetValue,
 	}
 	return c.do(ctx, http.MethodPut, path, body, nil)
 }

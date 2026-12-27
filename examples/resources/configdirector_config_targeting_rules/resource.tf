@@ -199,3 +199,77 @@ resource "configdirector_config_targeting_rules" "checkout_button_copy_productio
     },
   ]
 }
+
+# --- A prerequisite: express-pay is a button that exists only on the new
+#     checkout page, so it depends on the new-checkout flag ---
+
+resource "configdirector_config" "new_checkout" {
+  project_id    = configdirector_project.example.id
+  key           = "new-checkout"
+  role          = "flag"
+  type          = "boolean"
+  initial_value = false
+}
+
+resource "configdirector_config" "express_pay" {
+  project_id    = configdirector_project.example.id
+  key           = "express-pay"
+  role          = "flag"
+  type          = "boolean"
+  initial_value = false
+}
+
+# In "production", a context that new-checkout does not serve true is served
+# prerequisites_not_met_value, and none of the rules below run for it. The
+# others go through the rules: the team plan and internal users get
+# express-pay, everyone else gets default_value.
+resource "configdirector_config_targeting_rules" "express_pay_production" {
+  project_id       = configdirector_project.example.id
+  config_key       = configdirector_config.express_pay.key
+  environment_slug = "production"
+  default_value    = "false"
+
+  prerequisites = [
+    {
+      config_id     = configdirector_config.new_checkout.id
+      operator      = "is one of"
+      target_values = [true]
+    }
+  ]
+  prerequisites_not_met_value = "false"
+
+  rules = [
+    {
+      id     = provider::configdirector::rule_id("express-pay-production-team-plan")
+      type   = "conditional"
+      order  = 0
+      target = "value"
+      value  = true
+      conditions = [
+        {
+          id           = provider::configdirector::rule_id("express-pay-production-team-plan-trait")
+          attribute    = "traits"
+          trait        = "/plan"
+          operator     = "is one of"
+          targetType   = "text"
+          targetValues = ["team"]
+        }
+      ]
+    },
+    {
+      id     = provider::configdirector::rule_id("express-pay-production-internal-users")
+      type   = "conditional"
+      order  = 1
+      target = "value"
+      value  = true
+      conditions = [
+        {
+          id        = provider::configdirector::rule_id("express-pay-production-internal-users-segment")
+          kind      = "segment"
+          operator  = "in"
+          segmentId = configdirector_segment.internal_users.id
+        }
+      ]
+    }
+  ]
+}
