@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
-	"regexp"
 	"strings"
 	"testing"
 
@@ -613,7 +612,7 @@ func TestAccConfigTargetingRulesResource_dependencyLoopFailsTheApply(t *testing.
 			},
 			{
 				Config:      checkoutFlagsConfiguration(p) + expressPayRequiringNewCheckout + newCheckoutRequiringExpressPay,
-				ExpectError: regexp.MustCompile(`The\s+config\s+express-pay\s+already\s+depends\s+on\s+this\s+config[\s\S]*dependency\s+loop`),
+				ExpectError: apiRefusesField("prerequisites.0.configId", "express-pay", "new-checkout"),
 			},
 		},
 	})
@@ -637,7 +636,7 @@ func TestAccConfigResource_destroyingAPrerequisiteConfigListsItsDependentConfigs
 			{
 				PreConfig:   func() { requireNewCheckoutForExpressPayOutsideTerraform(t, ids) },
 				Config:      p.config("test") + booleanFlagResource("express_pay", "express-pay"),
-				ExpectError: regexp.MustCompile(`CONFIG_IN_USE[\s\S]*express-pay`),
+				ExpectError: apiRefusesAsInUse("CONFIG_IN_USE", "express-pay"),
 			},
 			{
 				Config: checkoutFlagsConfiguration(p) + expressPayWithoutPrerequisites,

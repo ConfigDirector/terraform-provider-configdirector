@@ -486,7 +486,7 @@ func TestAccMetricResource_destroyFailsWhileAnExperimentItIsAttachedToHasAnOpenR
 			},
 			{
 				Config:      experimentWithAnOpenRunConfig(p, "", ""),
-				ExpectError: regexp.MustCompile(`The\s+metric\s+is\s+attached\s+to\s+1\s+experiment\s+with\s+an\s+open\s+run`),
+				ExpectError: apiRefusesAsInUse("METRIC_IN_USE", "checkout-cta-copy"),
 			},
 			{
 				Config: experimentWithAnOpenRunConfig(p, checkoutCompletedMetric, `
@@ -538,7 +538,7 @@ resource "configdirector_metric" "test" {
 			},
 			{
 				Config:      experimentWithAnOpenRunConfig(p, orderCompletedMetric, primaryCheckoutCompletedMetric),
-				ExpectError: regexp.MustCompile(`The\s+metric\s+is\s+attached\s+to\s+1\s+experiment\s+with\s+an\s+open\s+run`),
+				ExpectError: apiRefusesAsInUse("METRIC_IN_USE", "checkout-cta-copy"),
 			},
 			{
 				Config: experimentWithAnOpenRunConfig(p, checkoutCompletedMetric, primaryCheckoutCompletedMetric),
